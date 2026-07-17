@@ -1,109 +1,167 @@
-# GarudAI — AI-Driven Cyber Resilience
+# GarudAI
 
-Multi-agent behavioural anomaly detection, MITRE ATT&CK technique attribution, and simulated incident-response orchestration with human-in-the-loop gates.
+Multi-agent cyber resilience prototype for critical infrastructure networks.
 
-Built for Problem #7 (critical-infrastructure dwell-time / APT-style slow attacks): learn normal traffic, flag deviations, attribute likely ATT&CK techniques, and decide auto-log vs human escalation.
-
-## Architecture
+It detects behavioural anomalies in network flows, attributes them to MITRE ATT&CK techniques with a trained classifier, reconstructs multi-stage attacker campaigns, predicts the likely next kill-chain stage, and decides whether to auto-log a **simulated** containment action or escalate to a human.
 
 ```
-Detection Agent (Isolation Forest)
-        │ escalate?
-        ▼
-Attribution Agent (Groq LLM + local ATT&CK table)
-        │ low confidence? -> request more session context from Detection
-        ▼
-Campaign Linking Agent (group by src_ip, 15-min session gaps)
-        ▼
-Campaign Reasoning Agent (kill-chain depth + next-stage prediction)
-        ▼
-Response Agent (confidence x blast-radius x stage-depth -> auto or human)
-        ▼
-Streamlit dashboard (walkthrough + Campaign View) + JSONL audit log
+Detection (Isolation Forest)
+    → Attribution (Random Forest → MITRE mapping; Groq explains)
+    → Campaign linking (src_ip + time sessions)
+    → Campaign reasoning (kill-chain stage + next move)
+    → Response (auto-simulate vs human gate) + audit log
 ```
 
-| Agent | Decision boundary |
+Dashboard: Streamlit walkthrough + Campaign View.
+
+---
+
+## Features
+
+| Layer | What it does |
 |---|---|
-| **Detection** | Escalate only if anomaly score >= calibrated threshold |
-| **Attribution** | Random Forest predicts attack class -> MITRE via `label_hints`; Groq only narrates; heuristic fallback if model missing |
-| **Campaign Linking** | Reconstruct attacker timeline from many flows (not one-off alerts) |
-| **Campaign Reasoning** | Furthest kill-chain stage reached + predicted next technique |
-| **Response** | Auto-log simulated containment iff high confidence **and** low blast radius; else human review |
+| **Detection** | Isolation Forest trained on benign traffic; escalates only above a held-out calibrated threshold |
+| **Attribution** | Random Forest predicts attack class → MITRE technique via `data/reference/mitre_attack.json`. Groq writes the explanation only; it does not re-pick the technique |
+| **Campaign** | Groups escalated flows by `src_ip`, splits sessions on a 15-minute gap, maps tactics onto a 7-stage kill chain, predicts next stage |
+| **Response** | Uses confidence × blast radius × kill-chain depth. High-risk cases go to human review. Actions are dry-run logs only |
 
-Response never controls real infrastructure — actions are dry-run logs only.
+**Out of scope:** live CVE feeds, real firewall/EDR control, full named-APT campaign IDs.
 
-## Tech stack
+---
 
-- **Dataset:** CICIDS2017 (place CSVs in `data/raw/`) or synthetic CICIDS-like fallback
-- **Detection:** scikit-learn Isolation Forest (CPU)
-- **Orchestration:** LangGraph
-- **Attribution LLM:** Groq API (heuristic offline fallback if no key / no wifi)
-- **Dashboard:** Streamlit + Plotly
+## Requirements
 
-## Quick start (local)
+- Python 3.10+
+- ~16GB RAM recommended (CPU only; no GPU)
+- Optional: [Groq API key](https://console.groq.com) for LLM narratives
+
+---
+
+## Setup
 
 ```bash
+git clone git@github.com:Smriti-netizen/GarudAI.git
+cd GarudAI
+
 python -m venv .venv
+
 # Windows
 .venv\Scripts\activate
-# macOS/Linux
+
+# macOS / Linux
 # source .venv/bin/activate
 
 pip install -r requirements.txt
-copy .env.example .env   # add GROQ_API_KEY if you have one
+cp .env.example .env          # Windows: copy .env.example .env
+```
 
-# 1) Prepare data (synthetic works immediately; omit --synthetic if CICIDS CSVs are in data/raw)
+Edit `.env` if you want Groq narration:
+
+```
+GROQ_API_KEY=your_key_here
+GROQ_MODEL=llama-3.1-8b-instant
+```
+
+Do **not** commit `.env`.
+
+---
+
+## Run
+
+### 1. Data
+
+Synthetic CICIDS-like data (works offline immediately):
+
+```bash
 python scripts/prepare_data.py --synthetic
+```
 
-# 2) Train + evaluate Detection Agent (Isolation Forest)
-python scripts/train_detector.py
+Or real CICIDS2017: put CSVs in `data/raw/`, then:
 
-# 3) Train + evaluate Attribution classifier (Random Forest, attack labels)
-python scripts/train_classifier.py
+```bash
+python scripts/prepare_data.py
+```
 
-# 4) Run one end-to-end agent path
+### 2. Train models
+
+```bash
+python scripts/train_detector.py      # Isolation Forest + held-out metrics → models/
+python scripts/train_classifier.py    # Random Forest on attack labels → models/
+```
+
+Metrics are written to:
+
+- `models/metrics.json` — detection (held-out test)
+- `models/classifier_metrics.json` — attribution (held-out test)
+
+### 3. CLI demo
+
+```bash
 python scripts/run_pipeline.py --demo
+python scripts/smoke_test.py
+```
 
-# 4) Dashboard
+### 4. Dashboard
+
+```bash
 streamlit run app/streamlit_app.py
 ```
 
-### Using real CICIDS2017
+If port 8501 is busy (another app):
 
-1. Download CICIDS2017 CSVs (e.g. Kaggle mirror of the Canadian Institute for Cybersecurity dataset).
-2. Place them under `data/raw/`.
-3. Run `python scripts/prepare_data.py` (no `--synthetic`).
+```bash
+streamlit run app/streamlit_app.py --server.port 8502
+```
+
+Open the URL Streamlit prints (e.g. `http://localhost:8502`).
+
+---
 
 ## Project layout
 
 ```
-app/streamlit_app.py          # Demo dashboard
-scripts/prepare_data.py       # CICIDS or synthetic → processed CSV
-scripts/train_detector.py     # Train Isolation Forest + metrics
-scripts/evaluate.py           # Re-score saved model
-scripts/run_pipeline.py       # CLI LangGraph run
+app/streamlit_app.py                 # Dashboard
+scripts/
+  prepare_data.py                    # Raw / synthetic → processed CSV
+  train_detector.py                  # Isolation Forest
+  train_classifier.py                # Random Forest
+  run_pipeline.py                    # One-flow LangGraph run
+  smoke_test.py                      # End-to-end sanity check
 src/cyber_resilience/
-  detection/                  # Isolation Forest + Detection Agent
-  attribution/                # Groq/heuristic + MITRE table
-  campaign/                   # Linking + kill-chain next-stage reasoning
-  response/                   # Simulated containment + audit log
-  graph/                      # LangGraph wiring
-data/reference/mitre_attack.json
+  detection/                         # Anomaly scoring + escalate decision
+  attribution/                       # Classifier + MITRE mapping + optional Groq narrative
+  campaign/                          # Session linking + kill-chain prediction
+  response/                          # Simulated SOAR + JSONL audit
+  graph/                             # LangGraph orchestration
+data/reference/mitre_attack.json     # Techniques + label→technique hints
+models/                              # Trained .pkl + metrics JSON (generated)
+logs/response_audit.jsonl            # Response decisions (generated)
 ```
 
-## Judging narrative hooks
+---
 
-- **Business impact:** Same dwell-time failure mode as AIIMS 2022 / CBSE-related compromises — signature tools miss slow behavioural deviations; this system scores *normal vs abnormal*, attributes technique, and gates high-blast-radius actions to humans.
-- **Innovation:** True multi-agent handoff (Attribution can request more Detection context), not a single LLM call.
-- **Technical excellence:** Precision / Recall / F1 from a held-out test split (threshold calibrated on a separate calibration split — not the test set).
+## Evaluation notes
 
-## Resume line
+- Detection threshold is calibrated on a **calibration split**, then reported on a **held-out test split** (not the same rows).
+- The attribution classifier trains on **attack rows only** and is evaluated with a stratified held-out split.
+- Default demo data is synthetic but CICIDS-shaped. Prefer real CICIDS CSVs under `data/raw/` for stronger claims.
+- Response actions are **simulated**. Nothing is pushed to production infrastructure.
 
-> Built a multi-agent cybersecurity system using LangGraph, where specialized agents handle behavioural anomaly detection, MITRE ATT&CK technique attribution, and response orchestration with human-in-the-loop escalation gates — evaluated on the CICIDS2017 intrusion detection benchmark.
+---
 
-## Assumptions
+## Configuration
 
-- 16GB RAM laptop is sufficient; no GPU required.
-- Groq is optional at runtime; heuristic attribution keeps demos offline-safe.
-- Isolation Forest is trained on BENIGN traffic only, then scored on the full mix.
-- Blast radius is a simple fan-out / severity proxy for the Response gate — not a full asset CMDB model.
+| Variable | Default | Meaning |
+|---|---|---|
+| `GROQ_API_KEY` | empty | Enables LLM narratives |
+| `GROQ_MODEL` | `llama-3.1-8b-instant` | Groq model id |
+| `RESPONSE_AUTO_CONFIDENCE` | `0.60` | Min confidence for auto-simulate |
+| `RESPONSE_BLAST_RADIUS_MAX` | `0.72` | Max blast radius for auto-simulate |
+| `SESSION_GAP_MINUTES` | `15` | Campaign session split gap |
+| `FORCE_HEURISTIC` | `0` | Set `1` to skip Groq (batch tests) |
+
+---
+
+## License
+
+Private / hackathon prototype unless otherwise stated by the repository owner.
