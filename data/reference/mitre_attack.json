@@ -1,0 +1,91 @@
+{
+  "techniques": [
+    {
+      "id": "T1046",
+      "name": "Network Service Discovery",
+      "tactic": "Discovery",
+      "indicators": ["port_scan", "many_dst_ports", "short_flows", "syn_heavy", "benign_label_portscan"],
+      "description": "Adversary probes network services by scanning ports or hosts to find reachable services."
+    },
+    {
+      "id": "T1071",
+      "name": "Application Layer Protocol",
+      "tactic": "Command and Control",
+      "indicators": ["long_duration", "periodic_beacon", "unusual_bytes", "http_like", "ddos_c2_overlap"],
+      "description": "Adversary communicates using application-layer protocols (HTTP/DNS/etc.) for C2."
+    },
+    {
+      "id": "T1498",
+      "name": "Network Denial of Service",
+      "tactic": "Impact",
+      "indicators": ["ddos", "high_packet_rate", "high_byte_rate", "many_src_to_one_dst", "syn_flood"],
+      "description": "Adversary floods network bandwidth or services to degrade availability."
+    },
+    {
+      "id": "T1110",
+      "name": "Brute Force",
+      "tactic": "Credential Access",
+      "indicators": ["brute_force", "many_failed_auths", "ssh_ftp_like", "repeated_short_sessions"],
+      "description": "Adversary repeatedly attempts credentials against a service."
+    },
+    {
+      "id": "T1190",
+      "name": "Exploit Public-Facing Application",
+      "tactic": "Initial Access",
+      "indicators": ["web_attack", "sql_injection", "xss", "unusual_payload_bytes", "http_anomaly"],
+      "description": "Adversary exploits a vulnerability in an internet-facing application."
+    },
+    {
+      "id": "T1041",
+      "name": "Exfiltration Over C2 Channel",
+      "tactic": "Exfiltration",
+      "indicators": ["large_outbound", "data_exfil", "high_fwd_bytes", "long_flow"],
+      "description": "Adversary steals data by transmitting it over an existing C2 channel."
+    },
+    {
+      "id": "T1021",
+      "name": "Remote Services",
+      "tactic": "Lateral Movement",
+      "indicators": ["lateral", "internal_to_internal", "admin_ports", "unusual_internal_login"],
+      "description": "Adversary uses remote services (RDP/SSH/SMB) to move laterally."
+    },
+    {
+      "id": "T1095",
+      "name": "Non-Application Layer Protocol",
+      "tactic": "Command and Control",
+      "indicators": ["bot", "irc_like", "raw_socket", "heartbeat_pattern"],
+      "description": "Adversary uses non-application-layer protocols for C2 communication."
+    },
+    {
+      "id": "T1048",
+      "name": "Exfiltration Over Alternative Protocol",
+      "tactic": "Exfiltration",
+      "indicators": ["infiltration", "unusual_protocol", "covert_channel"],
+      "description": "Adversary exfiltrates data using an alternate protocol than the main C2 channel."
+    },
+    {
+      "id": "T1499",
+      "name": "Endpoint Denial of Service",
+      "tactic": "Impact",
+      "indicators": ["dos", "resource_exhaustion", "connection_flood"],
+      "description": "Adversary exhausts endpoint resources to deny service."
+    }
+  ],
+  "label_hints": {
+    "BENIGN": null,
+    "PortScan": "T1046",
+    "DDoS": "T1498",
+    "DoS GoldenEye": "T1499",
+    "DoS Hulk": "T1499",
+    "DoS Slowhttptest": "T1499",
+    "DoS slowloris": "T1499",
+    "FTP-Patator": "T1110",
+    "SSH-Patator": "T1110",
+    "Web Attack \u2013 Brute Force": "T1110",
+    "Web Attack \u2013 XSS": "T1190",
+    "Web Attack \u2013 Sql Injection": "T1190",
+    "Bot": "T1095",
+    "Infiltration": "T1048",
+    "Heartbleed": "T1190"
+  }
+}
